@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>시스템 리소스 모니터링</title>
+    <meta name="description" content="실시간 시스템 리소스 모니터링 대시보드 - CPU, 메모리, 디스크, 네트워크, GPU">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-left">
+                <div class="logo">
+                    <span class="logo-icon">📊</span>
+                    <h1>System Monitor</h1>
+                </div>
+                <span class="status-badge" id="connectionStatus">
+                    <span class="status-dot"></span>
+                    연결 중...
+                </span>
+            </div>
+            <div class="header-right">
+                <div class="recording-controls">
+                    <button class="btn btn-primary" id="startRecordBtn">
+                        <span class="btn-icon">⏺️</span>
+                        5분 기록 시작
+                    </button>
+                    <button class="btn btn-danger hidden" id="stopRecordBtn">
+                        <span class="btn-icon">⏹️</span>
+                        기록 중지
+                    </button>
+                </div>
+                <div class="recording-timer hidden" id="recordingTimer">
+                    <span class="timer-icon">⏱️</span>
+                    <span class="timer-text" id="timerText">00:00</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Dashboard Grid -->
+        <main class="dashboard-grid">
+            <!-- CPU Card -->
+            <div class="card card-cpu">
+                <div class="card-header">
+                    <h2><span class="card-icon">🖥️</span> CPU</h2>
+                    <span class="card-value" id="cpuPercent">0%</span>
+                </div>
+                <div class="card-body">
+                    <div class="gauge-container">
+                        <div class="gauge" id="cpuGauge">
+                            <div class="gauge-fill" id="cpuGaugeFill"></div>
+                            <div class="gauge-center">
+                                <span class="gauge-value" id="cpuGaugeValue">0%</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="cpuChart"></canvas>
+                    </div>
+                    <div class="stats-grid">
+                        <div class="stat-item">
+                            <span class="stat-label">주파수</span>
+                            <span class="stat-value" id="cpuFreq">0 MHz</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">코어</span>
+                            <span class="stat-value" id="cpuCores">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">온도</span>
+                            <span class="stat-value" id="cpuTemp">N/A</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Memory Card -->
+            <div class="card card-memory">
+                <div class="card-header">
+                    <h2><span class="card-icon">💾</span> 메모리</h2>
+                    <span class="card-value" id="memPercent">0%</span>
+                </div>
+                <div class="card-body">
+                    <div class="donut-container">
+                        <canvas id="memoryDonut"></canvas>
+                        <div class="donut-center">
+                            <span class="donut-value" id="memUsed">0 GB</span>
+                            <span class="donut-label">사용 중</span>
+                        </div>
+                    </div>
+                    <div class="memory-bars">
+                        <div class="memory-bar-item">
+                            <div class="memory-bar-header">
+                                <span>RAM</span>
+                                <span id="ramInfo">0 / 0 GB</span>
+                            </div>
+                            <div class="memory-bar">
+                                <div class="memory-bar-fill" id="ramBar"></div>
+                            </div>
+                        </div>
+                        <div class="memory-bar-item">
+                            <div class="memory-bar-header">
+                                <span>Swap</span>
+                                <span id="swapInfo">0 / 0 GB</span>
+                            </div>
+                            <div class="memory-bar">
+                                <div class="memory-bar-fill swap" id="swapBar"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Disk Card -->
+            <div class="card card-disk">
+                <div class="card-header">
+                    <h2><span class="card-icon">💿</span> 디스크 I/O</h2>
+                </div>
+                <div class="card-body">
+                    <div class="chart-container chart-medium">
+                        <canvas id="diskChart"></canvas>
+                    </div>
+                    <div class="io-stats">
+                        <div class="io-stat">
+                            <span class="io-icon read">📖</span>
+                            <span class="io-label">읽기</span>
+                            <span class="io-value" id="diskRead">0 MB/s</span>
+                        </div>
+                        <div class="io-stat">
+                            <span class="io-icon write">✏️</span>
+                            <span class="io-label">쓰기</span>
+                            <span class="io-value" id="diskWrite">0 MB/s</span>
+                        </div>
+                    </div>
+                    <div class="disk-partitions" id="diskPartitions">
+                        <!-- 파티션 정보가 동적으로 추가됨 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Network Card -->
+            <div class="card card-network">
+                <div class="card-header">
+                    <h2><span class="card-icon">🌐</span> 네트워크</h2>
+                </div>
+                <div class="card-body">
+                    <div class="chart-container chart-medium">
+                        <canvas id="networkChart"></canvas>
+                    </div>
+                    <div class="io-stats">
+                        <div class="io-stat">
+                            <span class="io-icon upload">⬆️</span>
+                            <span class="io-label">업로드</span>
+                            <span class="io-value" id="netUpload">0 KB/s</span>
+                        </div>
+                        <div class="io-stat">
+                            <span class="io-icon download">⬇️</span>
+                            <span class="io-label">다운로드</span>
+                            <span class="io-value" id="netDownload">0 KB/s</span>
+                        </div>
+                    </div>
+                    <div class="network-total">
+                        <div class="total-item">
+                            <span class="total-label">총 송신</span>
+                            <span class="total-value" id="totalSent">0 MB</span>
+                        </div>
+                        <div class="total-item">
+                            <span class="total-label">총 수신</span>
+                            <span class="total-value" id="totalRecv">0 MB</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- GPU Card -->
+            <div class="card card-gpu">
+                <div class="card-header">
+                    <h2><span class="card-icon">🎮</span> GPU</h2>
+                    <span class="card-value" id="gpuName">검색 중...</span>
+                </div>
+                <div class="card-body">
+                    <div class="gpu-stats-row">
+                        <div class="gpu-stat-box">
+                            <div class="gpu-stat-label">사용률</div>
+                            <div class="gpu-stat-value" id="gpuLoad">0%</div>
+                            <div class="gpu-stat-bar">
+                                <div class="gpu-stat-bar-fill load" id="gpuLoadBar"></div>
+                            </div>
+                        </div>
+                        <div class="gpu-stat-box">
+                            <div class="gpu-stat-label">메모리</div>
+                            <div class="gpu-stat-value" id="gpuMem">0%</div>
+                            <div class="gpu-stat-bar">
+                                <div class="gpu-stat-bar-fill memory" id="gpuMemBar"></div>
+                            </div>
+                        </div>
+                        <div class="gpu-stat-box temp">
+                            <div class="gpu-stat-label">온도</div>
+                            <div class="gpu-stat-value" id="gpuTemp">N/A</div>
+                            <div class="temp-indicator" id="gpuTempIndicator"></div>
+                        </div>
+                    </div>
+                    <div class="chart-container chart-small">
+                        <canvas id="gpuChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Reports Card -->
+            <div class="card card-reports">
+                <div class="card-header">
+                    <h2><span class="card-icon">📄</span> 리포트</h2>
+                    <button class="btn btn-small" id="refreshReports">새로고침</button>
+                </div>
+                <div class="card-body">
+                    <div class="reports-list" id="reportsList">
+                        <div class="empty-state">
+                            <span class="empty-icon">📋</span>
+                            <p>생성된 리포트가 없습니다</p>
+                            <p class="empty-hint">5분 기록을 시작하여 리포트를 생성하세요</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>System Resource Monitor v1.0 | 실시간 업데이트 중</p>
+            <p class="timestamp" id="lastUpdate">마지막 업데이트: -</p>
+        </footer>
+    </div>
+
+    <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

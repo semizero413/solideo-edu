@@ -1,0 +1,9 @@
+flask==3.0.0
+flask-socketio==5.3.6
+eventlet==0.34.2
+psutil==5.9.7
+GPUtil==1.4.0
+WMI==1.5.1
+pywin32==306
+pdfkit==1.0.0
+jinja2==3.1.2
